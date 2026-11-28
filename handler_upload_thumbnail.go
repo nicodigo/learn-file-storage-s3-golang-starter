@@ -6,6 +6,7 @@ import (
 	"mime"
 	"net/http"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 
@@ -33,30 +34,6 @@ func (cfg *apiConfig) handlerUploadThumbnail(w http.ResponseWriter, r *http.Requ
 		return
 	}
 
-	fmt.Println("uploading thumbnail for video", videoID, "by user", userID)
-
-	const maxMemory = 10 << 20
-	_ = r.ParseMultipartForm(maxMemory)
-
-	image, imgHeader, err := r.FormFile("thumbnail")
-	if err != nil {
-		respondWithError(w, http.StatusBadRequest, "Unable to parse thumbnail", err)
-		return
-	}
-	defer image.Close()
-
-	mediaType, _, err := mime.ParseMediaType(imgHeader.Header.Get("Content-Type"))
-	if err != nil {
-		respondWithError(w, http.StatusBadRequest, "error processing media type", err)
-		return
-	}
-	if mediaType != "image/jpeg" && mediaType != "image/png" {
-		respondWithError(w, http.StatusBadRequest, "must be a png or jpeg image", fmt.Errorf("expected image, but found: %s", mediaType))
-		return
-	}
-
-	imgMediaExt := strings.Split(mediaType, "/")[1]
-
 	dbVideo, err := cfg.db.GetVideo(videoID)
 	if err != nil {
 		respondWithError(w, http.StatusInternalServerError, "Error processing request", err)
@@ -68,17 +45,42 @@ func (cfg *apiConfig) handlerUploadThumbnail(w http.ResponseWriter, r *http.Requ
 		return
 	}
 
-	thumbnailFP := filepath.Join(cfg.assetsRoot, videoIDString+"."+imgMediaExt)
-	file, err := os.Create(thumbnailFP)
+	const maxMemory = 10 << 20
+	_ = r.ParseMultipartForm(maxMemory)
+
+	formFile, fileHeader, err := r.FormFile("thumbnail")
+	if err != nil {
+		respondWithError(w, http.StatusBadRequest, "Unable to parse thumbnail", err)
+		return
+	}
+	defer formFile.Close()
+
+	mediaType, _, err := mime.ParseMediaType(fileHeader.Header.Get("Content-Type"))
+	if err != nil {
+		respondWithError(w, http.StatusBadRequest, "error processing media type", err)
+		return
+	}
+	if mediaType != "image/jpeg" && mediaType != "image/png" {
+		respondWithError(w, http.StatusBadRequest, "must be a png or jpeg image", fmt.Errorf("expected image, but found: %s", mediaType))
+		return
+	}
+
+	assetPath := getAssetPath(videoID, mediaType)
+	diskFilePath := cfg.getDiskAssetFP(assetPath)
+
+	file, err := os.Create(diskFilePath)
 	if err != nil {
 		respondWithError(w, http.StatusInternalServerError, "Error processing request", err)
 		return
 	}
+	defer file.Close()
 
-	io.Copy(file, image)
+	if _, err := io.Copy(file, formFile); err != nil {
+		respondWithError(w, http.StatusInternalServerError, "Unable to create file", err)
+		return
+	}
 
-	thumbnailUrl := fmt.Sprintf("http://localhost:%s/assets/%s.%s", cfg.port, videoIDString, imgMediaExt)
-
+	thumbnailUrl := cfg.getAssetURL(assetPath)
 	dbVideo.ThumbnailURL = &thumbnailUrl
 
 	err = cfg.db.UpdateVideo(dbVideo)
@@ -90,3 +92,24 @@ func (cfg *apiConfig) handlerUploadThumbnail(w http.ResponseWriter, r *http.Requ
 	respondWithJSON(w, http.StatusOK, dbVideo)
 }
 
+func getAssetPath(videoID uuid.UUID, mediaType string) string {
+	extension := mediaTypeToExt(mediaType)
+	return fmt.Sprintf("%s%s", videoID.String(), extension)
+}
+
+func mediaTypeToExt(mediaType string) string {
+	splits := strings.Split(mediaType, "/")
+	if len(splits) != 2 {
+		return ".bin"
+	}
+
+	return "." + splits[1]
+}
+
+func (cfg apiConfig) getDiskAssetFP(assetPath string) string {
+	return path.Join(cfg.filepathRoot, assetPath)
+}
+
+func (cfg apiConfig) getAssetURL(assetPath string) string {
+	return fmt.Sprintf("http://localhost:%s/assets/%s", cfg.port, assetPath)
+}
