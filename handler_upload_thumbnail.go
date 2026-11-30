@@ -1,6 +1,8 @@
 package main
 
 import (
+	"crypto/rand"
+	"encoding/base64"
 	"fmt"
 	"io"
 	"mime"
@@ -64,7 +66,14 @@ func (cfg *apiConfig) handlerUploadThumbnail(w http.ResponseWriter, r *http.Requ
 		return
 	}
 
-	assetPath := getAssetPath(videoID, mediaType)
+	randBytes := make([]byte, 32)
+	if _, err := rand.Read(randBytes); err != nil {
+		respondWithError(w, http.StatusInternalServerError, "Error processing request", err)
+		return
+	}
+	randString := base64.RawURLEncoding.EncodeToString(randBytes)
+
+	assetPath := getAssetPath(randString, mediaType)
 	diskFilePath := cfg.getDiskAssetFP(assetPath)
 
 	file, err := os.Create(diskFilePath)
@@ -91,9 +100,9 @@ func (cfg *apiConfig) handlerUploadThumbnail(w http.ResponseWriter, r *http.Requ
 	respondWithJSON(w, http.StatusOK, dbVideo)
 }
 
-func getAssetPath(videoID uuid.UUID, mediaType string) string {
+func getAssetPath(fileName string, mediaType string) string {
 	extension := mediaTypeToExt(mediaType)
-	return fmt.Sprintf("%s%s", videoID.String(), extension)
+	return fmt.Sprintf("%s%s", fileName, extension)
 }
 
 func mediaTypeToExt(mediaType string) string {
