@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"os"
 	"path"
-	"path/filepath"
 	"strings"
 
 	"github.com/bootdotdev/learn-file-storage-s3-golang-starter/internal/auth"
@@ -107,7 +106,7 @@ func mediaTypeToExt(mediaType string) string {
 }
 
 func (cfg apiConfig) getDiskAssetFP(assetPath string) string {
-	return path.Join(cfg.filepathRoot, assetPath)
+	return path.Join(cfg.assetsRoot, assetPath)
 }
 
 func (cfg apiConfig) getAssetURL(assetPath string) string {
