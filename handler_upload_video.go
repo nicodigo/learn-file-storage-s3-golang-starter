@@ -8,6 +8,7 @@ import (
 	"mime"
 	"net/http"
 	"os"
+	"path"
 
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 	"github.com/bootdotdev/learn-file-storage-s3-golang-starter/internal/auth"
@@ -85,13 +86,20 @@ func (cfg *apiConfig) handlerUploadVideo(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
+	prefix, err := getVideoAspectRatio(tempFile.Name())
+	if err != nil {
+		respondWithError(w, http.StatusInternalServerError, "Error processing request", err)
+		return
+	}
+
 	randBytes := make([]byte, 32)
 	if _, err := rand.Read(randBytes); err != nil {
 		respondWithError(w, http.StatusInternalServerError, "Error processing request", err)
 		return
 	}
 	randString := base64.RawURLEncoding.EncodeToString(randBytes)
-	assetPath := getAssetPath(randString, mediaType)
+	filename := path.Join(prefix, randString)
+	assetPath := getAssetPath(filename, mediaType)
 
 	objectParams := s3.PutObjectInput{
 		Bucket:      &cfg.s3Bucket,
