@@ -58,3 +58,23 @@ func getAspectRatio(h, w int) (string, error) {
 
 	return "other", nil
 }
+
+func processVideoForFastStart(filepath string) (string, error) {
+	outFilepath := filepath + ".processing"
+	cmd := exec.Command("ffmpeg",
+		"-i",
+		filepath,
+		"-c",
+		"copy",
+		"-movflags",
+		"faststart",
+		"-f",
+		"mp4",
+		outFilepath)
+
+	if err := cmd.Run(); err != nil {
+		return "", err
+	}
+
+	return outFilepath, nil
+}
