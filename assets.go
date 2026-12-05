@@ -37,5 +37,5 @@ func (cfg apiConfig) getAssetURL(assetPath string) string {
 }
 
 func (cfg apiConfig) getBucketObjURL(assetPath string) string {
-	return fmt.Sprintf("%s,%s", cfg.s3Bucket, assetPath)
+	return fmt.Sprintf("https://%s/%s", cfg.s3CfDistribution, assetPath)
 }
